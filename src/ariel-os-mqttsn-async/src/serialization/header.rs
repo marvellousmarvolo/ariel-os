@@ -148,7 +148,7 @@ impl TryFrom<&[u8]> for Header {
 }
 
 pub(crate) fn calculate_message_length(payload_len: usize) -> u16 {
-    if (payload_len + HeaderShort::BITS / 8) > 256 {
+    if (payload_len + HeaderShort::BITS / 8) >= 256 {
         (payload_len + HeaderLong::BITS / 8) as u16
     } else {
         (payload_len + HeaderShort::BITS / 8) as u16

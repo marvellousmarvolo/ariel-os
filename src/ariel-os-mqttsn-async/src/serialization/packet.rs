@@ -234,7 +234,7 @@ impl Packet<'_> {
             MsgType::Disconnect => {
                 let size = header.size();
 
-                match size > header.length() {
+                match header.length() > size {
                     true => {
                         let duration_bytes: [u8; 2] = bytes[size..size + 2].try_into().unwrap();
                         Ok(Packet::Disconnect {
@@ -499,7 +499,7 @@ impl Packet<'_> {
 
     pub(crate) fn ping_resp<'a>() -> Packet<'a> {
         Packet::PingResp {
-            header: Header::new(MsgType::PingResp, 16),
+            header: Header::new(MsgType::PingResp, 2),
         }
     }
 }

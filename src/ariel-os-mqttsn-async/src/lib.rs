@@ -211,9 +211,9 @@ impl<'a, T: Transport + MqttPacketReceive> MqttsnConnection<'a, T> {
                 }
             }
 
-            const HEADER_SIZE: usize = match MAX_PAYLOAD_SIZE > 256 as usize {
-                true => HeaderLong::BITS,
-                false => HeaderShort::BITS,
+            const HEADER_SIZE: usize = match MAX_PAYLOAD_SIZE >= 256 as usize {
+                true => HeaderLong::BITS / 8,
+                false => HeaderShort::BITS / 8,
             };
             let mut rx_buf = [0; MAX_PAYLOAD_SIZE + HEADER_SIZE];
 
