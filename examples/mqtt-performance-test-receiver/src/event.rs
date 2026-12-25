@@ -1,7 +1,9 @@
 use ariel_os::{
     debug::log::defmt,
-    mountain_mqtt::{client::EventHandlerError, packets::publish::ApplicationMessage},
-    mqtt::mqtt_manager::FromApplicationMessage,
+    mountain_mqtt::{
+        client::{EventHandlerError, FromApplicationMessage},
+        packets::publish::ApplicationMessage,
+    },
 };
 
 pub const TOPIC_RECV: &str = "perf_b";

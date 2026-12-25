@@ -5,7 +5,7 @@
 mod action;
 mod channels;
 mod event;
-mod example_mqtt_manager;
+mod mqtt;
 mod pins;
 mod ui;
 
@@ -50,17 +50,11 @@ async fn main(peripherals: pins::Peripherals) {
 
     let spawner = ariel_os::asynch::spawner();
 
-    let client_id: &str = "ariel_0";
-    
-    example_mqtt_manager::init(
-        &spawner,
-        &client_id,
-        event_pub_mqtt,
-        action_sub,
-        host,
-        port,
-    )
-    .await;
+    let client_id: &'static str = "ariel_0";
+
+    spawner
+        .spawn(mqtt::run(client_id, host, port, event_pub_mqtt, action_sub))
+        .unwrap();
 
     spawner
         .spawn(ui_task(event_sub_ui, action_pub_ui, pin, 1000))

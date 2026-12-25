@@ -12,16 +12,26 @@ use crate::{
         property::{ConnectProperty, PublishProperty},
         quality_of_service::QualityOfService,
         reason_code::DisconnectReasonCode,
+        subscription_options::SubscriptionOptions,
     },
     error::{PacketReadError, PacketWriteError},
     packet_client::{Connection, PacketClient},
     packets::{
         connect::{Connect, Will},
-        packet::{Packet, KEEP_ALIVE_DEFAULT},
+        packet::{KEEP_ALIVE_DEFAULT, Packet},
         packet_generic::PacketGeneric,
         publish::{ApplicationMessage, Publish},
     },
 };
+
+/// Convert an [ApplicationMessage] to an application-specific event type
+/// This is a specific trait rather than [TryFrom] so it can use a specific
+/// error type, and include the expected number of properties in the
+/// [ApplicationMessage].
+pub trait FromApplicationMessage<const P: usize>: Sized {
+    fn from_application_message(message: &ApplicationMessage<P>)
+    -> Result<Self, EventHandlerError>;
+}
 
 /// Errors produced when a [ClientNoQueue] event handler cannot handle
 /// a [ClientReceivedEvent]. These errors propagate to the user of the
@@ -252,11 +262,22 @@ pub trait Client<'a> {
     /// disconnected.
     async fn poll(&mut self, wait: bool) -> Result<bool, ClientError>;
 
-    /// Subscribe to a topic
+    /// Subscribe to a topic, using default options from
+    /// [`SubscriptionOptions::new`]
     async fn subscribe<'b>(
         &'b mut self,
         topic_name: &'b str,
         maximum_qos: QualityOfService,
+    ) -> Result<(), ClientError> {
+        self.subscribe_with_options(topic_name, SubscriptionOptions::new(maximum_qos))
+            .await
+    }
+
+    /// Subscribe to a topic with all options
+    async fn subscribe_with_options<'b>(
+        &'b mut self,
+        topic_name: &'b str,
+        options: SubscriptionOptions,
     ) -> Result<(), ClientError>;
 
     /// Unsubscribe from a topic
@@ -621,12 +642,14 @@ where
         self.send_wait_for_responses(packet).await
     }
 
-    async fn subscribe<'b>(
+    async fn subscribe_with_options<'b>(
         &'b mut self,
         topic_name: &'b str,
-        maximum_qos: QualityOfService,
+        options: SubscriptionOptions,
     ) -> Result<(), ClientError> {
-        let packet = self.client_state.subscribe(topic_name, maximum_qos)?;
+        let packet = self
+            .client_state
+            .subscribe_with_options(topic_name, options)?;
         self.send_wait_for_responses(packet).await
     }
 

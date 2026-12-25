@@ -1,35 +1,22 @@
-use embassy_time::{Delay, Duration, Instant, Timer};
-
 use ariel_os_debug_log::{info, warn};
 use core::cell::RefCell;
-use embassy_net::{tcp::TcpSocket, Ipv4Address, Stack};
-use embassy_sync::blocking_mutex::raw::CriticalSectionRawMutex;
+use embassy_net::{Ipv4Address, Stack, tcp::TcpSocket};
+use embassy_sync::blocking_mutex::raw::NoopRawMutex;
 use embassy_sync::channel::{Receiver, Sender};
-
+use embassy_time::{Delay, Duration, Instant, Timer};
 use mountain_mqtt::client::{
     Client, ClientError, ClientNoQueue, ClientReceivedEvent, ConnectionSettings, EventHandler,
-    EventHandlerError,
+    EventHandlerError, FromApplicationMessage,
 };
 use mountain_mqtt::data::quality_of_service::QualityOfService;
 use mountain_mqtt::embedded_hal_async::DelayEmbedded;
 use mountain_mqtt::embedded_io_async::ConnectionEmbedded;
 use mountain_mqtt::mqtt_manager::{ConnectionId, MqttOperations};
-use mountain_mqtt::packets::publish::ApplicationMessage;
-
-/// Convert an [ApplicationMessage] to an application-specific event type
-/// This is a specific trait rather than [TryFrom] so it can use a specific
-/// error type, and include the expected number of properties in the
-/// [ApplicationMessage].
-pub trait FromApplicationMessage<const P: usize>: Sized {
-    fn from_application_message(message: &ApplicationMessage<P>)
-        -> Result<Self, EventHandlerError>;
-}
 
 /// Represents an error while running MQTT connections
 /// These are passed to the [MqttEvent] channel in
 /// [MqttEvent::Disconnected] events
 #[derive(Debug, PartialEq, Clone, Copy)]
-#[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub enum Error {
     Client(ClientError),
     MqttServerUnresponsive,
@@ -41,15 +28,15 @@ impl From<ClientError> for Error {
     }
 }
 
-// #[cfg(feature = "defmt")]
-// impl defmt::Format for Error {
-//     fn format(&self, f: defmt::Formatter) {
-//         match self {
-//             Error::Client(client_error) => write!(f, "Client({})", client_error),
-//             Error::MqttServerUnresponsive => write!(f, "MqttServerUnresponsive"),
-//         }
-//     }
-// }
+#[cfg(feature = "defmt")]
+impl defmt::Format for Error {
+    fn format(&self, f: defmt::Formatter) {
+        match self {
+            Error::Client(client_error) => defmt::write!(f, "Client({})", client_error),
+            Error::MqttServerUnresponsive => defmt::write!(f, "MqttServerUnresponsive"),
+        }
+    }
+}
 
 /// Settings for the manager, including the address and port of the server,
 /// and the various timeouts and intervals used to manage sending pings,
@@ -118,7 +105,6 @@ impl Settings {
 /// When a relevant message is received from an MQTT connection, an [MqttEvent]
 /// is sent to the event channel so the application can respond to it.
 #[derive(Debug, Clone)]
-#[cfg_attr(feature = "defmt", derive(defmt::Format))]
 pub enum MqttEvent<E> {
     /// The connection with specified [ConnectionId] received an [ApplicationMessage],
     /// which was converted to `event`
@@ -173,8 +159,8 @@ pub enum MqttEvent<E> {
     /// the message later
     PublishedMessageHadNoMatchingSubscribers { connection_id: ConnectionId },
 
-    /// Server processed an unsubscribe request, but no such subscription existed on the server,
-    /// so nothing changed.
+    // Server processed an unsubscribe request, but no such subscription existed on the server,
+    // so nothing changed.
     /// This may or may not require action depending on client requirements / expectations
     /// E.g. if it was expected there would be a subscription, the client could produce
     /// an error, and the user of the client might try reconnecting to the server to set
@@ -182,44 +168,46 @@ pub enum MqttEvent<E> {
     NoSubscriptionExisted { connection_id: ConnectionId },
 }
 
-// #[cfg(feature = "defmt")]
-// impl<E> defmt::Format for MqttEvent<E> {
-//     fn format(&self, f: defmt::Formatter) {
-//         match self {
-//             Self::ApplicationEvent {
-//                 connection_id,
-//                 event: _,
-//             } => write!(f, "ApplicationEvent({})", connection_id),
-//             Self::Connected { connection_id } => write!(f, "Connected({})", connection_id),
-//             Self::ConnectionStable { connection_id } => {
-//                 write!(f, "ConnectionStable({})", connection_id)
-//             }
-//             Self::Disconnected {
-//                 connection_id,
-//                 error,
-//             } => write!(f, "Disconnected({}, {})", connection_id, error),
-//             Self::SubscriptionGrantedBelowMaximumQos {
-//                 connection_id,
-//                 granted_qos,
-//                 maximum_qos,
-//             } => write!(
-//                 f,
-//                 "SubscriptionGrantedBelowMaximumQos({}, granted: {}, maximum: {})",
-//                 connection_id, granted_qos, maximum_qos
-//             ),
-//             Self::PublishedMessageHadNoMatchingSubscribers { connection_id } => {
-//                 write!(
-//                     f,
-//                     "PublishedMessageHadNoMatchingSubscribers({})",
-//                     connection_id
-//                 )
-//             }
-//             Self::NoSubscriptionExisted { connection_id } => {
-//                 write!(f, "NoSubscriptionExisted({})", connection_id)
-//             }
-//         }
-//     }
-// }
+#[cfg(feature = "defmt")]
+impl<E> defmt::Format for MqttEvent<E> {
+    fn format(&self, f: defmt::Formatter) {
+        match self {
+            Self::ApplicationEvent {
+                connection_id,
+                event: _,
+            } => defmt::write!(f, "ApplicationEvent({})", connection_id),
+            Self::Connected { connection_id } => defmt::write!(f, "Connected({})", connection_id),
+            Self::ConnectionStable { connection_id } => {
+                defmt::write!(f, "ConnectionStable({})", connection_id)
+            }
+            Self::Disconnected {
+                connection_id,
+                error,
+            } => defmt::write!(f, "Disconnected({}, {})", connection_id, error),
+            Self::SubscriptionGrantedBelowMaximumQos {
+                connection_id,
+                granted_qos,
+                maximum_qos,
+            } => defmt::write!(
+                f,
+                "SubscriptionGrantedBelowMaximumQos({}, granted: {}, maximum: {})",
+                connection_id,
+                granted_qos,
+                maximum_qos
+            ),
+            Self::PublishedMessageHadNoMatchingSubscribers { connection_id } => {
+                defmt::write!(
+                    f,
+                    "PublishedMessageHadNoMatchingSubscribers({})",
+                    connection_id
+                )
+            }
+            Self::NoSubscriptionExisted { connection_id } => {
+                defmt::write!(f, "NoSubscriptionExisted({})", connection_id)
+            }
+        }
+    }
+}
 
 struct State<A> {
     /// The instant when the most recent connection event occurred, indicating
@@ -249,7 +237,7 @@ where
     E: FromApplicationMessage<P> + Clone,
 {
     connection_id: ConnectionId,
-    event_sender: &'a Sender<'a, CriticalSectionRawMutex, MqttEvent<E>, Q>,
+    event_sender: &'a Sender<'a, NoopRawMutex, MqttEvent<E>, Q>,
     state: &'a RefCell<State<A>>,
 }
 
@@ -317,7 +305,6 @@ where
     C: Client<'a>,
     A: MqttOperations + Clone,
 {
-    info!("Action arrived at handler");
     if let Err(e) = action
         .perform(
             client,
@@ -327,7 +314,6 @@ where
         )
         .await
     {
-        info!("error: {}", e);
         state.borrow_mut().pending_action = Some(action);
         return Err(e);
     }
@@ -340,8 +326,8 @@ async fn handle_messages<'a, A, C, E, const Q: usize>(
     client: &mut C,
     state: &RefCell<State<A>>,
     connection_settings: &ConnectionSettings<'static>,
-    event_sender: &Sender<'static, CriticalSectionRawMutex, MqttEvent<E>, Q>,
-    action_receiver: &mut Receiver<'static, CriticalSectionRawMutex, A, Q>,
+    event_sender: &Sender<'static, NoopRawMutex, MqttEvent<E>, Q>,
+    action_receiver: &mut Receiver<'static, NoopRawMutex, A, Q>,
     settings: &Settings,
 ) -> Result<(), Error>
 where
@@ -489,11 +475,11 @@ where
 /// module.
 ///
 pub async fn run<A, E, const P: usize, const B: usize, const Q: usize>(
-    stack: Stack<'_>,
+    stack: Stack<'static>,
     connection_settings: ConnectionSettings<'static>,
     settings: Settings,
-    event_sender: Sender<'static, CriticalSectionRawMutex, MqttEvent<E>, Q>,
-    mut action_receiver: Receiver<'static, CriticalSectionRawMutex, A, Q>,
+    event_sender: Sender<'static, NoopRawMutex, MqttEvent<E>, Q>,
+    mut action_receiver: Receiver<'static, NoopRawMutex, A, Q>,
 ) -> !
 where
     E: FromApplicationMessage<P> + Clone,
@@ -508,7 +494,8 @@ where
     loop {
         let mut socket = TcpSocket::new(stack, &mut rx_buffer, &mut tx_buffer);
 
-        socket.set_nagle_enabled(false); // available from v0.8.0
+        // Ariel OS: send small packets immediately
+        socket.set_nagle_enabled(false);
         socket.set_timeout(None);
 
         let remote_endpoint = (settings.address, settings.port);

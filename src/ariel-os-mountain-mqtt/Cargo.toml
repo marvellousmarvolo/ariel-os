@@ -1,7 +1,7 @@
 [package]
 name = "ariel-os-mountain-mqtt"
-version = "0.2.0"
-edition = "2021"
+version = "0.5.0"
+edition = "2024"
 license = "MIT OR Apache-2.0"
 keywords = ["mqtt", "embassy"]
 categories = [
@@ -11,18 +11,20 @@ categories = [
   "no-std::no-alloc",
   "encoding",
 ]
-description = "A no_std compatible, async MQTT v5 client for arielos, using mountain-mqtt"
+description = "A no_std compatible, async MQTT v5 client for Ariel OS, using mountain-mqtt"
+repository = "https://github.com/mountainlizard/mountain-mqtt-embassy"
+readme = "README.md"
 
 [dependencies]
 ariel-os-debug-log = { workspace = true }
-ariel-os-utils = { workspace = true }
-ariel-os-embassy = { workspace = true }
-
-embassy-sync.workspace = true
 
 heapless = { workspace = true }
-embassy-time = { workspace = true }
+
 embassy-net = { workspace = true, features = ["tcp", "proto-ipv4"] }
+
+embassy-sync = { workspace = true }
+
+embassy-time = { workspace = true }
 
 embassy-futures = { workspace = true }
 
@@ -30,7 +32,7 @@ defmt = { workspace = true, optional = true }
 
 log = { workspace = true, optional = true }
 
-embedded-io-async = { version = "0.7.0" }
+embedded-io-async = { version = "0.7" }
 
 mountain-mqtt = { workspace = true, default-features = false, features = [
   "embedded-io-async",
@@ -38,13 +40,13 @@ mountain-mqtt = { workspace = true, default-features = false, features = [
 ] }
 
 [features]
-
 defmt = [
   "dep:defmt",
   "embassy-net/defmt",
   "embassy-sync/defmt",
+  "embassy-time/defmt",
   "embedded-io-async/defmt",
   "mountain-mqtt/defmt",
 ]
 
-log = ["dep:log", "embassy-net/log", "embassy-sync/log"]
+log = ["dep:log", "embassy-net/log", "embassy-sync/log", "embassy-time/log"]
