@@ -22,14 +22,7 @@ embassy-sync.workspace = true
 
 heapless = { workspace = true }
 embassy-time = { workspace = true }
-embassy-net = { version = "0.8.0", features = [
-  "tcp",
-  "udp",
-  "raw",
-  "dhcpv4",
-  "medium-ethernet",
-  "dns",
-] }
+embassy-net = { workspace = true, features = ["tcp", "proto-ipv4"] }
 
 embassy-futures = { workspace = true }
 

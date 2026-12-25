@@ -1,5 +1,4 @@
-use embedded_io::ReadReady;
-use embedded_io_async::{Read, Write};
+use embedded_io_async::{Read, ReadReady, Write};
 
 use crate::{
     error::{PacketReadError, PacketWriteError},
